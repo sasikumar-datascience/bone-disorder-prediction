@@ -1,36 +1,41 @@
-# Bone Disorder Prediction Application
+# AI-Based Bone Disorder Prediction Using MRI Scans
 
-Deep learning application that classifies bone disorders from MRI scans using computer vision, served through a Flask REST API.
+Deep learning system that classifies MRI scans into **Normal**, **Osteopenia** and **Osteoporosis** using a custom CNN, deployed as a Flask web application with confidence-score output.
 
 > Educational/demo project only — not a medical diagnosis tool.
 
-## Tech Stack
-Python · TensorFlow · Keras · CNN · Image Processing · Flask
+## Results
+- **Test accuracy: 91.1%**, with precision, recall and F1-score close to 0.90 across the three classes
+- Strongest performance on Normal and Osteoporosis; some Osteopenia/Osteoporosis confusion due to overlapping radiographic features
+- Flask inference returns prediction + confidence in about 1–2 seconds
 
-## What it does
-- Loads MRI images organised in class folders and applies augmentation (flip, rotation) and rescaling
-- Trains a CNN classifier (3 convolution blocks + dense layers with dropout)
-- Saves the trained model and class names
-- Serves real-time predictions through a Flask REST API (`POST /predict`)
+## Tech Stack
+Python · TensorFlow · Keras · CNN · OpenCV · Flask · Scikit-learn
+
+## Method
+- MRI images resized to 256×256, grayscale (dual-mode grayscale / pseudo-RGB supported)
+- Min-max normalization to [0, 1]; augmentation: rotation (±15°), horizontal flip, zoom, brightness/contrast shifts, Gaussian noise
+- Stratified split: 70% train / 15% validation / 15% test
+- Custom CNN: Conv2D 32 → MaxPool → Conv2D 64 → MaxPool → Conv2D 128 → MaxPool → Dropout 0.25 → Dense 128 → Dropout 0.5 → Softmax (3 classes)
+- Training: Adam (lr 0.0001), categorical crossentropy, batch size 32, up to 50 epochs, early stopping (patience 5)
+- Evaluation: accuracy, precision, recall, F1-score, confusion matrix
 
 ## Project Structure
 ```
-src/train.py     # CNN training pipeline
-app/app.py       # Flask REST API for predictions
+src/train.py     # CNN model + training pipeline
+app/app.py       # Flask web app / prediction API
 requirements.txt
-data/train/<class_name>/        # Training MRI images (add your dataset)
-data/validation/<class_name>/   # Validation MRI images
-models/          # Saved model + class_names.json (created by training)
+dataset/         # MRI images in class folders: Normal, Osteopenia, Osteoporosis
+models/          # Saved model (created by training)
 ```
 
 ## How to Run
 ```bash
 pip install -r requirements.txt
-# Add MRI images under data/train and data/validation, one folder per class
 python src/train.py
 python app/app.py
-curl -X POST -F "image=@scan.jpg" http://127.0.0.1:5000/predict
 ```
+Then open the web page, upload an MRI scan, and get the predicted class with confidence score.
 
-## My Contribution
-End-to-end development: data preparation, image preprocessing, CNN model training and evaluation, and Flask API deployment.
+## Future Work
+Grad-CAM explainability, transfer learning on larger datasets, multi-modal inputs (clinical history, lab reports), extension to fractures/tumours.
