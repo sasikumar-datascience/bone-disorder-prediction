@@ -1,66 +1,39 @@
-"""Flask REST API serving bone disorder predictions from MRI images.
-
-Run:
-    python app/app.py
-
-Predict:
-    curl -X POST -F "image=@scan.jpg" http://127.0.0.1:5000/predict
-
-Note: educational/demo project only - not a medical diagnosis tool.
-"""
-import io
-import json
+"""Flask web app: upload MRI scan, get Normal/Osteopenia/Osteoporosis
+prediction with confidence score. Educational demo only."""
 import os
 
+import cv2
 import numpy as np
-import tensorflow as tf
 from flask import Flask, jsonify, request
-from PIL import Image
-
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODEL_PATH = os.path.join(BASE_DIR, "models", "bone_disorder_model.keras")
-CLASS_NAMES_PATH = os.path.join(BASE_DIR, "models", "class_names.json")
-IMG_SIZE = (224, 224)
+from tensorflow.keras.models import load_model
+from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-_model = None
-_class_names = None
+model = load_model("models/bone_model.h5")
+CATEGORIES = ["Normal", "Osteopenia", "Osteoporosis"]
+UPLOAD_DIR = "static"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
-def load_model():
-    global _model, _class_names
-    if _model is None:
-        _model = tf.keras.models.load_model(MODEL_PATH)
-        with open(CLASS_NAMES_PATH, encoding="utf-8") as f:
-            _class_names = json.load(f)
-    return _model, _class_names
-
-
-def preprocess(image_bytes: bytes) -> np.ndarray:
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    image = image.resize(IMG_SIZE)
-    array = np.asarray(image, dtype=np.float32)
-    return np.expand_dims(array, axis=0)
-
-
-@app.route("/health", methods=["GET"])
-def health():
-    return jsonify({"status": "ok"})
+def preprocess_image(filepath):
+    img = cv2.imread(filepath, cv2.IMREAD_GRAYSCALE)
+    img = cv2.resize(img, (256, 256)) / 255.0
+    return img.reshape(1, 256, 256, 1)
 
 
 @app.route("/predict", methods=["POST"])
 def predict():
-    if "image" not in request.files:
-        return jsonify({"error": "Send an MRI image as form field 'image'"}), 400
-    model, class_names = load_model()
-    image_bytes = request.files["image"].read()
-    probabilities = model.predict(preprocess(image_bytes))[0]
-    best = int(np.argmax(probabilities))
-    return jsonify({
-        "prediction": class_names[best],
-        "confidence": round(float(probabilities[best]), 4),
-    })
+    if "file" not in request.files:
+        return jsonify({"error": "No file uploaded"}), 400
+    file = request.files["file"]
+    filepath = os.path.join(UPLOAD_DIR, secure_filename(file.filename))
+    file.save(filepath)
+    prediction = model.predict(preprocess_image(filepath))
+    pred_index = int(np.argmax(prediction))
+    confidence = round(float(np.max(prediction)) * 100, 2)
+    return jsonify({"prediction": CATEGORIES[pred_index],
+                    "confidence_percent": confidence})
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    app.run(debug=True)
